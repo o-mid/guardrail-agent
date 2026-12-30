@@ -104,22 +104,23 @@ pending -> approved -> dry_running -> submitting -> succeeded
 pending / failed / approved / dry_running / submitting -> cancelled  (plan reject)
 ```
 
-Idempotency: approving an already `succeeded` step is a no-op (`noop: true` in the API response).
+Idempotency: approving a step that is already `succeeded`, or that already has a `txHash`, is a no-op (`noop: true`). That check runs even after the plan is `completed`, so a retried POST does not broadcast again.
 
 ## What happens on Approve
 
 `approveStep` in `services/api/src/services/execution.ts`:
 
-1. **Guards:** Plan owned by user, plan status approvable, step is `pending` or `failed`, previous step succeeded if index > 0.
-2. **Policy re-check:** Re-run Go `/v1/validate` on the stored step payloads with `loadPolicy(userId)` (latest user-scoped or global rules, not a frozen copy from plan create). Fail closed if policy is unreachable.
-3. **Record approval:** `step.status = approved`, `plan.status = executing`, audit `step.approved`, SSE push.
-4. **Dry-run:** `step.status = dry_running`. Executor runs:
+1. **Guards:** Plan owned by user, plan status approvable, step is `pending` or `failed`, previous step succeeded if index > 0. A succeeded step, or a step that already has a `txHash`, is a no-op. Approve fails closed if no executor is installed.
+2. **Payload hash:** Each step stores a SHA-256 of the payload written at plan create. Approve refuses if the current payload no longer matches that hash (`payload_changed`).
+3. **Policy re-check:** Re-run Go `/v1/validate` on the stored step payloads with `loadPolicy(userId)` (latest user-scoped or global rules, not a frozen copy from plan create). Fail closed if policy is unreachable.
+4. **Record approval:** `step.status = approved`, `plan.status = executing`, audit `step.approved`, SSE push.
+5. **Dry-run:** `step.status = dry_running`. Executor runs:
    - EVM: `Contract.staticCall` before broadcast (`evm.ts`).
    - Solana: `connection.simulateTransaction` before `sendAndConfirmTransaction` (`solana.ts`).
-5. **On dry-run failure:** `step.status = failed`, `plan.status = failed`, audit `step.failed`. Stops.
-6. **On dry-run success:** `step.status = submitting`, then broadcast. Executors re-run `/v1/validate` immediately before `vaultSignEvmTx` / `vaultSignSolanaTx`.
-7. **On broadcast success:** `step.status = succeeded`, `txHash` stored, audit `step.succeeded`.
-8. **Plan rollup:** All steps done -> `plan.completed`. Else -> `awaiting_approval` for the next human click.
+6. **On dry-run failure:** `step.status = failed`, `plan.status = failed`, audit `step.failed`. Stops.
+7. **On dry-run success:** `step.status = submitting`, then broadcast. Executors reload the plan from Mongo, re-check the payload hash, and re-run `/v1/validate` immediately before `vaultSignEvmTx` / `vaultSignSolanaTx`.
+8. **On broadcast success:** `step.status = succeeded`, `txHash` stored, audit `step.succeeded`.
+9. **Plan rollup:** All steps done -> `plan.completed`. Else -> `awaiting_approval` for the next human click.
 
 There is no autonomous execution path when `allowAutonomous` is false (default). Every step needs an explicit approve POST.
 
@@ -141,6 +142,6 @@ Append-only `auditevents` collection. Filter via `GET /api/audit?entityId=...`.
 | `plan.completed` | All steps succeeded | `{}` |
 | `plan.cancelled` | User rejected plan | `{}` |
 
-Policy codes (not audit types, but stored in rejection payloads and plan rows): `chain_not_allowed`, `max_steps_exceeded`, `action_not_allowed`, `mint_not_allowed`, `infinite_approve`, `slippage_too_high`, `recipient_not_allowed`, `amount_over_cap`.
+Policy codes (not audit types, but stored in rejection payloads and plan rows): `chain_not_allowed`, `max_steps_exceeded`, `action_not_allowed`, `mint_not_allowed`, `infinite_approve`, `slippage_too_high`, `recipient_not_allowed`, `spender_not_allowed`, `amount_over_cap`.
 
 Each of those writes also emits one JSON line on API stdout: `event`, `intentId`, `planId`, `policyCodes`, `latencyMs`, `tokens`. Same `AuditEvent` rows as before; no tracing vendor.
