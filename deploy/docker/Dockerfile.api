@@ -1,25 +1,28 @@
 FROM node:22-alpine AS deps
-WORKDIR /app
-COPY packages/plan-schema /packages/plan-schema
-WORKDIR /packages/plan-schema
-RUN npm install && npm run build
-WORKDIR /app
+WORKDIR /src/packages/plan-schema
+COPY packages/plan-schema/package.json packages/plan-schema/package-lock.json ./
+RUN npm ci
+COPY packages/plan-schema/ ./
+RUN npm run build
+
+WORKDIR /src/services/api
 COPY services/api/package.json services/api/package-lock.json ./
 RUN npm ci
 
 FROM node:22-alpine AS build
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /packages/plan-schema /packages/plan-schema
-COPY services/api/ .
+WORKDIR /src
+COPY --from=deps /src/packages/plan-schema /src/packages/plan-schema
+COPY --from=deps /src/services/api/node_modules /src/services/api/node_modules
+COPY services/api /src/services/api
+WORKDIR /src/services/api
 RUN npm run build
 
 FROM node:22-alpine
-WORKDIR /app
+WORKDIR /src/services/api
 ENV NODE_ENV=production
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /packages/plan-schema /packages/plan-schema
-COPY --from=build /app/dist ./dist
+COPY --from=deps /src/packages/plan-schema /src/packages/plan-schema
+COPY --from=deps /src/services/api/node_modules ./node_modules
+COPY --from=build /src/services/api/dist ./dist
 COPY services/api/package.json ./
 # Fallback addresses live in code; bake file for clarity when present.
 COPY contracts/deployments/anvil.json /contracts/deployments/anvil.json
