@@ -27,6 +27,8 @@
     "@types/node": "^22.10.5",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^14.2.21",
     "playwright": "^1.49.1",
     "postcss": "^8.4.49",
     "tailwindcss": "^4.3.3",
