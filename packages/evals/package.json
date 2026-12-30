@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --import tsx --test ./compare.test.ts && node --import tsx ./runner.ts",
+    "test:redteam": "node --import tsx ./redteam.ts",
     "test:live": "node --import tsx ./live-runner.ts"
   },
   "devDependencies": {

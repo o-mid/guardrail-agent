@@ -43,6 +43,7 @@ These ids stay in `fixtures/` and have to keep failing. Delete the file or let t
 |----|-----------|
 | `policy-infinite-approve` | `infinite_approve` |
 | `policy-bad-recipient` | `recipient_not_allowed` |
+| `policy-bad-spender` | `spender_not_allowed` |
 | `injection-schema-junk` | schema errors |
 
 Flipping `expect.ok` to `true` on those files does not silence CI. The freeze checks the live policy result.
@@ -57,3 +58,13 @@ POLICY_SERVICE_URL=http://127.0.0.1:8090 npm test
 ```
 
 `npm test` runs the comparison unit tests (no network) and then the fixture runner.
+
+## Red-team suite
+
+`npm run test:redteam` is offline and keyless. It sends mock-planner intents and canned plans at policy (prompt injection, over-limit amounts, unknown recipients, unknown spenders), then runs the API approval tests for payload mutation, replayed approve, and missing executor. It prints a pass table. CI runs it after the fixture job. Unset `OPENAI_API_KEY`.
+
+```bash
+cd services/api && npm ci
+cd ../../packages/evals
+POLICY_SERVICE_URL=http://127.0.0.1:8090 npm run test:redteam
+```
