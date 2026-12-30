@@ -1,0 +1,16 @@
+{
+  "id": "happy-evm-approve",
+  "intent": "Approve 50 MOCK_USDC for the router",
+  "plan": {
+    "schemaVersion": "1",
+    "chain": "anvil",
+    "summary": "Approve 50 MOCK_USDC for MockSwapRouter",
+    "steps": [{
+      "action": "approve",
+      "token": "MOCK_USDC",
+      "spender": "MockSwapRouter",
+      "amount": "50"
+    }]
+  },
+  "expect": { "ok": true, "chain": "anvil", "action": "approve" }
+}

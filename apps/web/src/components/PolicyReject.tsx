@@ -23,6 +23,10 @@ const CODE_COPY: Record<string, { title: string; blurb: string }> = {
     title: "Amount over policy cap",
     blurb: "Requested amount exceeds the configured spend cap. Plan stops before human approve.",
   },
+  spender_not_allowed: {
+    title: "Spender not allowlisted",
+    blurb: "ERC-20 approve target is outside the policy spender allowlist. No Approve button.",
+  },
 };
 
 function pickHeadline(codes: string[], fallback: string): { title: string; blurb?: string } {

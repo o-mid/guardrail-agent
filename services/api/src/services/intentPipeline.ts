@@ -3,6 +3,7 @@ import { recordPlanEvent } from "../observability/planLog.js";
 import { createPlanner } from "../planner/index.js";
 import type { Planner, PlannerUsage } from "../planner/types.js";
 import { defaultRules, validatePlan, type PolicyRules } from "../policy/client.js";
+import { payloadHash } from "./payloadHash.js";
 
 let planner: Planner = createPlanner();
 
@@ -155,6 +156,7 @@ export async function createIntentFlow(userId: string, text: string, chainHint?:
       index,
       action: String(step.action),
       payload: step,
+      payloadHash: payloadHash(step),
       decodedSummary: summarizeStep(step),
       status: "pending",
     })),

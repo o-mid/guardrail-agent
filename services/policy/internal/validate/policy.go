@@ -28,6 +28,7 @@ func CheckPolicy(plan any, policy PolicyDoc) (codes []string, messages []string)
 	allowedActions := rules.Actions[chain]
 	allowedTokens := setOf(rules.AllowTokens[chain])
 	allowedRecipients := setOf(rules.AllowRecipients[chain])
+	allowedSpenders := setOf(rules.AllowSpenders[chain])
 	total := new(big.Rat)
 	capAmt, capErr := parseAmount(rules.MaxAmount)
 	if capErr != nil {
@@ -51,6 +52,11 @@ func CheckPolicy(plan any, policy PolicyDoc) (codes []string, messages []string)
 			if len(allowedTokens) > 0 && !allowedTokens[token] {
 				codes = append(codes, "mint_not_allowed")
 				messages = append(messages, fmt.Sprintf("step %d token %s not allowlisted", i, token))
+			}
+			spender := asString(step["spender"])
+			if len(allowedSpenders) > 0 && !spenderAllowed(allowedSpenders, spender) {
+				codes = append(codes, "spender_not_allowed")
+				messages = append(messages, fmt.Sprintf("step %d spender %s not allowlisted", i, spender))
 			}
 			amount := asString(step["amount"])
 			if rules.ForbidInfiniteApprove && isInfiniteApprove(amount) {
@@ -161,6 +167,18 @@ func setOf(list []string) map[string]bool {
 		out[x] = true
 	}
 	return out
+}
+
+func spenderAllowed(allowed map[string]bool, spender string) bool {
+	if allowed[spender] {
+		return true
+	}
+	for candidate := range allowed {
+		if strings.EqualFold(candidate, spender) {
+			return true
+		}
+	}
+	return false
 }
 
 func isInfiniteApprove(amount string) bool {

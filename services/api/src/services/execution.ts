@@ -4,21 +4,25 @@ import type { PlannerUsage } from "../planner/types.js";
 import { validatePlan } from "../policy/client.js";
 import { publishPlanEvent } from "../sse/hub.js";
 import { loadPolicy } from "./intentPipeline.js";
+import { payloadHashMatches } from "./payloadHash.js";
 
 export type ExecResult = { ok: boolean; txHash?: string; error?: string; dryRunOk?: boolean };
 
 export type StoredPlanForPolicy = {
+  planId?: string;
   userId: string;
   schemaVersion: string;
   chain: string;
   summary: string;
-  steps: Array<{ index: number; payload: unknown }>;
+  steps: Array<{ index: number; payload: unknown; payloadHash?: string | null }>;
 };
 
 // filled in by chain executors in later commits
 let stepExecutor: ((planId: string, stepIndex: number) => Promise<ExecResult>) | null = null;
 
-export function installStepExecutor(fn: (planId: string, stepIndex: number) => Promise<ExecResult>): void {
+export function installStepExecutor(
+  fn: ((planId: string, stepIndex: number) => Promise<ExecResult>) | null,
+): void {
   stepExecutor = fn;
 }
 
@@ -64,10 +68,31 @@ function planLogFields(plan: {
   };
 }
 
+function changedPayload(steps: Array<{ payload: unknown; payloadHash?: string | null }>): boolean {
+  return steps.some((step) => !payloadHashMatches(step.payload, step.payloadHash));
+}
+
 export async function vaultPolicyGate(stored: StoredPlanForPolicy): Promise<ExecResult | null> {
+  let snapshot = stored;
+  if (stored.planId) {
+    const plan = await Plan.findById(stored.planId);
+    const steps = await PlanStep.find({ planId: stored.planId }).sort({ index: 1 });
+    if (!plan) return { ok: false, error: "missing_plan_or_step" };
+    snapshot = {
+      planId: stored.planId,
+      userId: String(plan.userId),
+      schemaVersion: plan.schemaVersion,
+      chain: plan.chain,
+      summary: plan.summary,
+      steps: steps.map((s) => ({ index: s.index, payload: s.payload, payloadHash: s.payloadHash })),
+    };
+  }
+  if (changedPayload(snapshot.steps)) {
+    return { ok: false, error: "payload_changed" };
+  }
   let validation;
   try {
-    validation = await recheckPlanPolicy(stored.userId, stored, stored.steps);
+    validation = await recheckPlanPolicy(snapshot.userId, snapshot, snapshot.steps);
   } catch {
     return { ok: false, error: "policy_unreachable" };
   }
@@ -79,16 +104,39 @@ export async function vaultPolicyGate(stored: StoredPlanForPolicy): Promise<Exec
 export async function approveStep(userId: string, planId: string, index: number) {
   const plan = await Plan.findOne({ _id: planId, userId });
   if (!plan) return { error: "not_found" as const };
-  if (["cancelled", "rejected_schema", "rejected_policy", "completed", "failed"].includes(plan.status)) {
-    return { error: "plan_not_approvable" as const };
-  }
 
   const steps = await PlanStep.find({ planId }).sort({ index: 1 });
   const existing = steps.find((s) => s.index === index);
   if (!existing) return { error: "not_found" as const };
 
-  if (existing.status === "succeeded") {
+  if (existing.status === "succeeded" || existing.txHash) {
     return { plan, step: existing, noop: true as const };
+  }
+
+  if (["cancelled", "rejected_schema", "rejected_policy", "completed"].includes(plan.status)) {
+    return { error: "plan_not_approvable" as const };
+  }
+  if (plan.status === "failed") {
+    // retry is allowed only for a failed step that never stored a tx hash
+  } else if (plan.status !== "awaiting_approval" && plan.status !== "executing") {
+    return { error: "plan_not_approvable" as const };
+  }
+  if (plan.status === "failed" && existing.status !== "failed") {
+    return { error: "plan_not_approvable" as const };
+  }
+  if (changedPayload(steps)) {
+    await recordPlanEvent({
+      type: "step.payload_changed",
+      entityId: plan.id,
+      userId,
+      payload: { index },
+      ...planLogFields(plan),
+    });
+    return { error: "payload_changed" as const };
+  }
+  const run = stepExecutor;
+  if (!run) {
+    return { error: "executor_unavailable" as const };
   }
   if (index > 0) {
     const prev = steps.find((s) => s.index === index - 1);
@@ -163,13 +211,7 @@ export async function approveStep(userId: string, planId: string, index: number)
   step.status = "dry_running";
   await step.save();
 
-  let result: ExecResult;
-  if (stepExecutor) {
-    result = await stepExecutor(plan.id, index);
-  } else {
-    // local stub until chain executors land
-    result = { ok: true, dryRunOk: true, txHash: `stub-${plan.id}-${index}` };
-  }
+  const result = await run(plan.id, index);
 
   if (!result.ok) {
     step.status = "failed";

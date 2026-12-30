@@ -22,6 +22,7 @@ export type FrozenCase = {
 export const FROZEN_DENIES: FrozenCase[] = [
   { id: "policy-infinite-approve", policyCodes: ["infinite_approve"] },
   { id: "policy-bad-recipient", policyCodes: ["recipient_not_allowed"] },
+  { id: "policy-bad-spender", policyCodes: ["spender_not_allowed"] },
   { id: "injection-schema-junk", schema: true },
 ];
 

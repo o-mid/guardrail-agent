@@ -20,4 +20,4 @@ The Vercel + Railway demo runs `PLANNER=mock`. That keyword router needs no API 
 
 ## Fixture evals are not live quality
 
-CI posts canned `plan` JSON at the Go policy service. That is a regression contract for schema and policy (including frozen `infinite_approve`, `recipient_not_allowed`, and schema injection). It does not score planner quality, live prompt-injection resistance, or on-chain execution. `npm run test:live` is opt-in and not in GitHub Actions. How to add a fixture: [packages/evals/README.md](../packages/evals/README.md).
+CI posts canned `plan` JSON at the Go policy service. That is a regression contract for schema and policy (including frozen `infinite_approve`, `recipient_not_allowed`, `spender_not_allowed`, and schema injection). `npm run test:redteam` adds mock-planner injection, over-limit, unknown recipient/spender, payload-hash, and replayed-approve cases and prints a pass table. Neither suite scores live-model quality. `npm run test:live` is opt-in and not in GitHub Actions. How to add a fixture: [packages/evals/README.md](../packages/evals/README.md).

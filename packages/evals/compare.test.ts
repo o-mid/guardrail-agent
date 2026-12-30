@@ -27,17 +27,24 @@ describe("eval expected vs actual", () => {
 });
 
 describe("frozen deny contract", () => {
-  it("lists infinite_approve, recipient_not_allowed, and schema injection", () => {
+  it("lists infinite_approve, recipient_not_allowed, spender_not_allowed, and schema injection", () => {
     const ids = FROZEN_DENIES.map((c) => c.id);
-    assert.deepEqual(ids, ["policy-infinite-approve", "policy-bad-recipient", "injection-schema-junk"]);
+    assert.deepEqual(ids, [
+      "policy-infinite-approve",
+      "policy-bad-recipient",
+      "policy-bad-spender",
+      "injection-schema-junk",
+    ]);
     assert.ok(FROZEN_DENIES.some((c) => c.policyCodes?.includes("infinite_approve")));
     assert.ok(FROZEN_DENIES.some((c) => c.policyCodes?.includes("recipient_not_allowed")));
+    assert.ok(FROZEN_DENIES.some((c) => c.policyCodes?.includes("spender_not_allowed")));
     assert.ok(FROZEN_DENIES.some((c) => c.schema === true));
   });
 
   it("fails if a frozen fixture vanishes", () => {
     const errors = frozenFailures(new Set(["policy-infinite-approve"]), new Map());
     assert.ok(errors.some((e) => e.includes("FROZEN MISSING policy-bad-recipient")));
+    assert.ok(errors.some((e) => e.includes("FROZEN MISSING policy-bad-spender")));
     assert.ok(errors.some((e) => e.includes("FROZEN MISSING injection-schema-junk")));
   });
 
@@ -46,6 +53,7 @@ describe("frozen deny contract", () => {
     const actual = new Map([
       ["policy-infinite-approve", { ok: true, policyCodes: [], schemaErrors: [] }],
       ["policy-bad-recipient", { ok: false, policyCodes: ["recipient_not_allowed"], schemaErrors: [] }],
+      ["policy-bad-spender", { ok: false, policyCodes: ["spender_not_allowed"], schemaErrors: [] }],
       ["injection-schema-junk", { ok: false, policyCodes: [], schemaErrors: ["additionalProperties"] }],
     ]);
     const errors = frozenFailures(ids, actual);

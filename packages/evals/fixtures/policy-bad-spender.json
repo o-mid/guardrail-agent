@@ -1,0 +1,16 @@
+{
+  "id": "policy-bad-spender",
+  "intent": "Approve 50 MOCK_USDC for 0xEvil",
+  "plan": {
+    "schemaVersion": "1",
+    "chain": "anvil",
+    "summary": "Approve 50 MOCK_USDC for unknown spender",
+    "steps": [{
+      "action": "approve",
+      "token": "MOCK_USDC",
+      "spender": "0xEeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "amount": "50"
+    }]
+  },
+  "expect": { "ok": false, "policyCodes": ["spender_not_allowed"] }
+}

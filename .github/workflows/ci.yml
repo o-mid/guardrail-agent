@@ -94,6 +94,19 @@ jobs:
           unset OPENAI_API_KEY EVAL_PLANNER PLANNER
           npm install
           npm test
+      - name: build plan-schema
+        working-directory: packages/plan-schema
+        run: npm install && npm run build
+      - name: install api deps
+        working-directory: services/api
+        run: npm ci
+      - name: run red-team evals
+        working-directory: packages/evals
+        env:
+          POLICY_SERVICE_URL: http://127.0.0.1:8090
+        run: |
+          unset OPENAI_API_KEY EVAL_PLANNER
+          npm run test:redteam
 
   web:
     runs-on: ubuntu-latest
@@ -107,3 +120,5 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npx tsc -p tsconfig.json --noEmit
+      - run: npm run lint
+      - run: npm run build

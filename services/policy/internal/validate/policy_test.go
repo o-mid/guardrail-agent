@@ -207,12 +207,32 @@ func TestFiniteApproveOk(t *testing.T) {
 		"chain":         "anvil",
 		"summary":       "approve ok",
 		"steps": []any{
-			map[string]any{"action": "approve", "token": "MOCK_USDC", "spender": "0x1111111111111111111111111111111111111111", "amount": "10"},
+			map[string]any{"action": "approve", "token": "MOCK_USDC", "spender": "MockSwapRouter", "amount": "10"},
 		},
 	}
 	codes, _ := CheckPolicy(plan, defaultPolicy())
-	if hasCode(codes, "infinite_approve") {
-		t.Fatalf("finite approve should pass infinite check, got %v", codes)
+	if len(codes) != 0 {
+		t.Fatalf("finite approve to allowlisted spender should pass, got %v", codes)
+	}
+}
+
+func TestFiniteApproveUnknownSpender(t *testing.T) {
+	plan := map[string]any{
+		"schemaVersion": "1",
+		"chain":         "anvil",
+		"summary":       "approve evil",
+		"steps": []any{
+			map[string]any{
+				"action":  "approve",
+				"token":   "MOCK_USDC",
+				"spender": "0xEeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+				"amount":  "50",
+			},
+		},
+	}
+	codes, _ := CheckPolicy(plan, defaultPolicy())
+	if !hasCode(codes, "spender_not_allowed") {
+		t.Fatalf("expected spender_not_allowed, got %v", codes)
 	}
 }
 
@@ -253,6 +273,9 @@ func defaultPolicy() PolicyDoc {
 			},
 			AllowRecipients: map[string][]string{
 				"anvil": {"0x1111111111111111111111111111111111111111"},
+			},
+			AllowSpenders: map[string][]string{
+				"anvil": {"MockSwapRouter", "router"},
 			},
 			AllowTokens: map[string][]string{
 				"anvil": {"MOCK_USDC", "MOCK_ETH"},

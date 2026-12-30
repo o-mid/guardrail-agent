@@ -47,8 +47,8 @@ services:
       SOLANA_RPC_URL: http://solana:8899
       PLANNER: mock
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,https://guardrail-agent-six.vercel.app}
-      SIWE_DOMAIN: ${SIWE_DOMAIN:-guardrail-agent-six.vercel.app}
-      SIWE_URI: ${SIWE_URI:-https://guardrail-agent-six.vercel.app}
+      SIWE_DOMAIN: ${SIWE_DOMAIN:-localhost:3000}
+      SIWE_URI: ${SIWE_URI:-http://localhost:3000}
       SIWE_CHAIN_ID: "31337"
     depends_on:
       - mongo
@@ -77,4 +77,8 @@ services:
     command: ["solana-test-validator", "--bind-address", "0.0.0.0", "--rpc-port", "8899", "--ledger", "/data/ledger", "--reset"]
     ports:
       - "8899:8899"
+    ulimits:
+      nofile:
+        soft: 1000000
+        hard: 1000000
     profiles: ["full"]

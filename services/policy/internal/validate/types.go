@@ -6,6 +6,7 @@ type Rules struct {
 	Chains                []string            `json:"chains"`
 	Actions               map[string][]string `json:"actions"`
 	AllowRecipients       map[string][]string `json:"allowRecipients"`
+	AllowSpenders         map[string][]string `json:"allowSpenders"`
 	AllowTokens           map[string][]string `json:"allowTokens"`
 	MaxSlippageBps        int                 `json:"maxSlippageBps"`
 	ForbidInfiniteApprove bool                `json:"forbidInfiniteApprove"`

@@ -6,6 +6,7 @@ const planStepSchema = new Schema(
     index: { type: Number, required: true },
     action: { type: String, required: true },
     payload: { type: Schema.Types.Mixed, required: true },
+    payloadHash: { type: String, required: true },
     decodedSummary: { type: String, default: "" },
     status: {
       type: String,
