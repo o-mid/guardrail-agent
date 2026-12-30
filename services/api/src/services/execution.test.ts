@@ -4,6 +4,7 @@ import { executeEvmStep } from "../executors/evm.js";
 import { executeSolanaStep } from "../executors/solana.js";
 import { AuditEvent, Plan, PlanStep, Policy } from "../models/index.js";
 import { approveStep, installStepExecutor, storedPlanJson, type StoredPlanForPolicy } from "./execution.js";
+import { payloadHash } from "./payloadHash.js";
 
 const ALICE = "0x1111111111111111111111111111111111111111";
 const EVIL = "0xEeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
@@ -79,9 +80,10 @@ function stepDoc(payload: Record<string, unknown>, index = 0) {
     index,
     action: String(payload.action),
     payload,
+    payloadHash: payloadHash(payload),
     status: "pending",
     error: null,
-    txHash: null,
+    txHash: null as string | null,
     dryRunOk: null,
     async save() {
       return this;
@@ -98,7 +100,7 @@ function storedFor(
     schemaVersion: "1",
     chain: extra?.chain ?? "anvil",
     summary: extra?.summary ?? "step",
-    steps: extra?.steps ?? [{ index: 0, payload }],
+    steps: extra?.steps ?? [{ index: 0, payload, payloadHash: payloadHash(payload) }],
   };
 }
 
@@ -213,6 +215,78 @@ describe("approve and sign policy re-check", { concurrency: false }, () => {
     }
     assert.equal(claimed, 0);
     assert.equal(ran, 0);
+  });
+
+  it("refuses approve when amount is changed after the plan hash was stored", async () => {
+    const plan = planDoc([transferPayload(ALICE, "5")]);
+    const step = stepDoc(transferPayload(ALICE, "5"));
+    step.payload = transferPayload(ALICE, "50");
+    mock.method(Plan, "findOne", async () => plan);
+    mock.method(PlanStep, "find", () => query([step]));
+
+    const result = await approveStep("user1", "plan1", 0);
+    assert.equal("error" in result && result.error === "payload_changed", true);
+    assert.equal(claimed, 0);
+    assert.equal(ran, 0);
+    assert.equal(plan.status, "awaiting_approval");
+    assert.equal(step.status, "pending");
+    assert.ok(audits.some((a) => a.type === "step.payload_changed"));
+  });
+
+  it("does not execute a succeeded step again when approve is replayed", async () => {
+    const plan = planDoc();
+    const step = stepDoc(transferPayload(ALICE));
+    step.status = "succeeded";
+    step.txHash = "0xabc";
+    mock.method(Plan, "findOne", async () => plan);
+    mock.method(PlanStep, "find", () => query([step]));
+
+    const replay = await approveStep("user1", "plan1", 0);
+    assert.equal("error" in replay, false);
+    if (!("error" in replay)) {
+      assert.equal(replay.noop, true);
+    }
+    assert.equal(claimed, 0);
+    assert.equal(ran, 0);
+  });
+
+  it("does not execute a succeeded step again after the plan is completed", async () => {
+    const plan = planDoc();
+    plan.status = "completed";
+    const step = stepDoc(transferPayload(ALICE));
+    step.status = "succeeded";
+    step.txHash = "0xabc";
+    mock.method(Plan, "findOne", async () => plan);
+    mock.method(PlanStep, "find", () => query([step]));
+
+    const replay = await approveStep("user1", "plan1", 0);
+    assert.equal("error" in replay, false);
+    if (!("error" in replay)) {
+      assert.equal(replay.noop, true);
+    }
+    assert.equal(claimed, 0);
+    assert.equal(ran, 0);
+  });
+
+  it("refuses approve when no executor is installed", async () => {
+    installStepExecutor(null);
+    const plan = planDoc();
+    const step = stepDoc(transferPayload(ALICE));
+    mock.method(Plan, "findOne", async () => plan);
+    mock.method(PlanStep, "find", () => query([step]));
+
+    const result = await approveStep("user1", "plan1", 0);
+    assert.equal("error" in result && result.error === "executor_unavailable", true);
+    assert.equal(claimed, 0);
+    assert.equal(ran, 0);
+  });
+
+  it("does not sign evm when the stored step has no payload hash", async () => {
+    const payload = transferPayload(ALICE);
+    const result = await executeEvmStep(payload, storedFor(payload, { steps: [{ index: 0, payload }] }));
+    assert.equal(result.ok, false);
+    assert.equal(result.error, "payload_changed");
+    assert.ok(!fetchCalls.some((c) => c.url.includes("/v1/evm") || c.url.includes("/v1/identity")));
   });
 
   it("does not sign evm when stored payload recipient is not allowlisted", async () => {

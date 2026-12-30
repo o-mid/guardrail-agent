@@ -11,11 +11,12 @@ export function registerExecutors(): void {
     if (!plan || !step) return { ok: false, error: "missing_plan_or_step" };
 
     const stored: StoredPlanForPolicy = {
+      planId: String(plan.id ?? planId),
       userId: String(plan.userId),
       schemaVersion: plan.schemaVersion,
       chain: plan.chain,
       summary: plan.summary,
-      steps: steps.map((s) => ({ index: s.index, payload: s.payload })),
+      steps: steps.map((s) => ({ index: s.index, payload: s.payload, payloadHash: s.payloadHash })),
     };
 
     if (plan.chain === "anvil") {

@@ -31,7 +31,8 @@ plansRouter.post("/plans/:id/steps/:index/approve", requireAuth, async (req: Aut
   }
   const result = await approveStep(req.userId!, req.params.id, index);
   if ("error" in result) {
-    const status = result.error === "not_found" ? 404 : 409;
+    const status =
+      result.error === "not_found" ? 404 : result.error === "executor_unavailable" ? 503 : 409;
     if (result.error === "rejected_policy") {
       res.status(status).json({
         error: result.error,
