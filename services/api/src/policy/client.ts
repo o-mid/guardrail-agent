@@ -6,6 +6,7 @@ export type PolicyRules = {
   chains: string[];
   actions: Record<string, string[]>;
   allowRecipients: Record<string, string[]>;
+  allowSpenders: Record<string, string[]>;
   allowTokens: Record<string, string[]>;
   maxSlippageBps: number;
   forbidInfiniteApprove: boolean;
@@ -48,6 +49,9 @@ export const defaultRules: PolicyRules = {
   allowRecipients: {
     anvil: ["0x1111111111111111111111111111111111111111"],
     "solana-local": ["496mWS1YCGE7YVzGzqifoRvzmtgUvgG1Mz3vht22GsSK"],
+  },
+  allowSpenders: {
+    anvil: ["MockSwapRouter", "router"],
   },
   allowTokens: {
     anvil: ["MOCK_USDC", "MOCK_ETH"],

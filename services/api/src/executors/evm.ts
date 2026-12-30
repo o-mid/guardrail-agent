@@ -144,7 +144,11 @@ export async function executeEvmStep(
 
       if (action === "approve") {
         const token = String(payload.token);
-        const spender = resolveSpender(String(payload.spender), dep);
+        const spenderName = String(payload.spender);
+        if (spenderName !== "MockSwapRouter" && spenderName.toLowerCase() !== "router") {
+          return { ok: false, error: "spender_not_allowed" };
+        }
+        const spender = resolveSpender(spenderName, dep);
         const amountStr = String(payload.amount);
         if (amountStr === "unlimited" || amountStr === "max" || amountStr === "infinite") {
           return { ok: false, error: "infinite_approve_blocked_at_executor" };
